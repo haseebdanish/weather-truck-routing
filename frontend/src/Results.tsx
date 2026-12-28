@@ -11,71 +11,75 @@ type Props = {
 
 export default function Results({ plan, selectedId, focused, onSelect, onFocus }: Props) {
   const { recommendation, routes } = plan
+  const best = routes.find((route) => route.id === recommendation.route_id)!
   const selected = routes.find((route) => route.id === selectedId)!
+  const longest = Math.max(...routes.map((route) => route.distance_mi))
   return (
-    <section aria-label="Route comparison">
+    <>
       <div className={recommendation.can_travel ? 'verdict' : 'verdict stop'} role="status">
-        <h2>{recommendation.can_travel ? `Take Route ${recommendation.route_id}` : 'Do not travel'}</h2>
-        <p>{recommendation.reason}</p>
+        {recommendation.can_travel && <span className="shield" aria-hidden="true">{best.id}</span>}
+        <div>
+          <h2>{recommendation.can_travel ? `Drive Route ${best.id}` : 'Do not depart'}</h2>
+          <p>{recommendation.reason}</p>
+        </div>
       </div>
 
-      {routes.map((route) => (
-        <RouteCard key={route.id} route={route} selected={route.id === selectedId} onSelect={onSelect} />
-      ))}
-      {routes.length < 3 && <p className="note">Only {routes.length} distinct route(s) exist for this trip.</p>}
-      {plan.engine === 'osrm' && (
-        <p className="note">
-          This trip uses general road data, not truck restrictions. Check bridge heights and weight limits.
-        </p>
-      )}
-
-      <h3>Route {selected.id} checkpoints</h3>
-      <p className="note">Arrival times in {timeZone()}, driving without stops.</p>
-      <ol className="checkpoints">
-        {selected.checkpoints.map((checkpoint, index) => (
-          <li key={checkpoint.mile}>
-            <button aria-pressed={index === focused} onClick={() => onFocus(index)}>
-              <span className="dot" style={{ background: LEVELS[checkpoint.level].color }} />
-              <span className="where">
-                <b>{formatTime(checkpoint.eta)}</b>
-                <span>mile {Math.round(checkpoint.mile).toLocaleString()}</span>
-              </span>
-              <span className="what">
-                <b>{LEVELS[checkpoint.level].name}</b>
-                <span>{formatWeather(checkpoint.weather)}</span>
-              </span>
-            </button>
-          </li>
+      <section className="group" aria-label="Route comparison">
+        <h3>Risk along each route</h3>
+        {routes.map((route) => (
+          <RouteRow key={route.id} route={route} longest={longest} selected={route.id === selectedId} onSelect={onSelect} />
         ))}
-      </ol>
-    </section>
+        {routes.length < 3 && <p className="note">Only {routes.length} distinct route(s) exist for this trip.</p>}
+        {plan.engine === 'osrm' && (
+          <p className="note">
+            This trip uses general road data, not truck restrictions. Check bridge heights and weight limits.
+          </p>
+        )}
+      </section>
+
+      <section className="group" aria-label={`Route ${selected.id} checkpoints`}>
+        <h3>Weather on Route {selected.id}</h3>
+        <p className="note">Arrival times in {timeZone()}, driving without breaks.</p>
+        <ol className="log">
+          {selected.checkpoints.map((checkpoint, index) => {
+            const level = LEVELS[checkpoint.level]
+            return (
+              <li key={checkpoint.mile} style={{ color: level.color }}>
+                <button aria-pressed={index === focused} onClick={() => onFocus(index)}>
+                  <b>{formatTime(checkpoint.eta)}</b>
+                  <span className="log-weather">
+                    {formatWeather(checkpoint.weather)}
+                    <span>{level.name} risk</span>
+                  </span>
+                  <span className="log-mile">{formatMiles(checkpoint.mile)}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+      </section>
+    </>
   )
 }
 
-function RouteCard({ route, selected, onSelect }: { route: Route; selected: boolean; onSelect: (id: string) => void }) {
-  const present = LEVELS.map((level, i) => ({ ...level, miles: route.miles_by_level[i] })).filter((l) => l.miles >= 0.5)
+type RowProps = { route: Route; longest: number; selected: boolean; onSelect: (id: string) => void }
+
+/** The strip is drawn to scale: its length is the distance, and the colours are in driving order. */
+function RouteRow({ route, longest, selected, onSelect }: RowProps) {
+  const levels = LEVELS.map((level, i) => ({ name: level.name, miles: route.miles_by_level[i] })).filter((l) => l.miles >= 0.5)
   return (
     <button className="route" aria-pressed={selected} onClick={() => onSelect(route.id)}>
-      <span className="route-top">
-        <b>Route {route.id}</b>
-        <b>{formatDuration(route.duration_s)}</b>
-      </span>
-      <span className="route-top">
-        <span>{formatMiles(route.distance_mi)}</span>
-        <span>arrives {formatTime(route.checkpoints.at(-1)!.eta)}</span>
-      </span>
-      <span className="bar">
-        {present.map((level) => (
-          <span key={level.name} style={{ flexGrow: level.miles, background: level.color }} />
+      <span className="route-id">{route.id}</span>
+      <b>{formatDuration(route.duration_s)}</b>
+      <span className="route-arrival">{formatMiles(route.distance_mi)}, arrives {formatTime(route.checkpoints.at(-1)!.eta)}</span>
+      <span className="strip" style={{ width: `${(route.distance_mi / longest) * 100}%` }}>
+        {route.checkpoints.map((checkpoint) => (
+          <span key={checkpoint.mile} style={{ flexGrow: checkpoint.miles_covered, background: LEVELS[checkpoint.level].color }} />
         ))}
       </span>
-      <span className="levels">
-        {present.map((level) => (
-          <span key={level.name}>
-            {level.name} {formatMiles(level.miles)}
-          </span>
-        ))}
-        <span>Average risk {route.average_risk.toFixed(1)} of 4</span>
+      <span className="route-risk">
+        <span>{levels.map((level) => `${level.name} ${formatMiles(level.miles)}`).join(', ')}</span>
+        <span>Average {route.average_risk.toFixed(1)} of 4</span>
       </span>
     </button>
   )

@@ -80,6 +80,8 @@ async function postWithWeather<T>(url: string, body: object) {
 }
 
 const NORTH_AMERICA = '-168,14,-52,72'
+// Counties and states are left out: Rawlins County would show up as "Rawlins, Kansas", like a city.
+const PLACE_TYPES = ['house', 'street', 'locality', 'district', 'city', 'other']
 
 type PhotonPlace = {
   geometry: { coordinates: [number, number] }
@@ -94,6 +96,7 @@ function makeLabel({ name, housenumber, street, city, state, countrycode }: Phot
 
 export async function searchPlaces(query: string, signal?: AbortSignal) {
   const params = new URLSearchParams({ q: query.trim(), limit: '6', lang: 'en', bbox: NORTH_AMERICA })
+  for (const type of PLACE_TYPES) params.append('layer', type)
   const url = `https://photon.komoot.io/api/?${params}`
   const { features } = await request<{ features: PhotonPlace[] }>('place search', url, { signal })
   const places = new Map<string, Place>()

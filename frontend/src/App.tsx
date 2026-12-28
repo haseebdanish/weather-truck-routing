@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { fetchHeatmap, fetchPlan, type Heatmap, type Plan, type Trip } from './api'
 import MapView from './MapView'
 import Results from './Results'
+import RiskGuide from './RiskGuide'
 import TripForm from './TripForm'
 
 export default function App() {
@@ -54,14 +55,11 @@ export default function App() {
 
   return (
     <main>
-      <aside>
+      <header>
         <h1>Weather-aware truck routing</h1>
         <TripForm busy={busy} onSubmit={submit} onError={setError} />
         {error && <p className="error" role="alert">{error}</p>}
-        {plan && selectedId && (
-          <Results plan={plan} selectedId={selectedId} focused={focused} onSelect={select} onFocus={setFocused} />
-        )}
-      </aside>
+      </header>
       <div className="stage">
         <MapView
           trip={trip}
@@ -79,6 +77,14 @@ export default function App() {
           </div>
         )}
       </div>
+      {/* Always there on wide screens, so the map does not change size when the routes arrive. */}
+      <aside>
+        {plan && selectedId ? (
+          <Results plan={plan} selectedId={selectedId} focused={focused} onSelect={select} onFocus={setFocused} />
+        ) : (
+          <RiskGuide busy={busy} />
+        )}
+      </aside>
     </main>
   )
 }

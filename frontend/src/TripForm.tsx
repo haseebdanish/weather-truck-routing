@@ -48,7 +48,7 @@ export default function TripForm({ busy, onSubmit, onError }: Props) {
     <form onSubmit={submit}>
       <PlaceInput
         id="origin"
-        label="Origin"
+        label="From"
         placeholder="City or address"
         text={origin.text}
         onText={(text) => setOrigin({ text })}
@@ -56,18 +56,18 @@ export default function TripForm({ busy, onSubmit, onError }: Props) {
       />
       <PlaceInput
         id="destination"
-        label="Destination"
+        label="To"
         placeholder="City or address"
         text={destination.text}
         onText={(text) => setDestination({ text })}
         onPick={(place) => setDestination({ text: place.label, place })}
       />
       <div className="field">
-        <label htmlFor="depart">Departure ({timeZone()})</label>
+        <label htmlFor="depart">Leaves ({timeZone()})</label>
         <input id="depart" type="datetime-local" required value={depart} onChange={(e) => setDepart(e.target.value)} />
       </div>
       <div className="field">
-        <label htmlFor="load">Load weight (lb)</label>
+        <label htmlFor="load">Load (lb)</label>
         <input
           id="load"
           type="number"
@@ -92,7 +92,7 @@ export default function TripForm({ busy, onSubmit, onError }: Props) {
         </div>
       </fieldset>
       <button className="primary" disabled={waiting}>
-        {waiting ? 'Checking routes and weather…' : 'Compare routes'}
+        {waiting ? 'Checking…' : 'Compare routes'}
       </button>
     </form>
   )
