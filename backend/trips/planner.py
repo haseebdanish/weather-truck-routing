@@ -7,8 +7,8 @@ from .routing import find_routes
 ROUTE_NAMES = ["A", "B", "C"]
 
 
-def plan_trip(origin, destination, depart, load_lb, interval):
-    """depart is a unix timestamp, interval is the miles between checkpoints."""
+def plan_trip(origin, destination, depart, load_lb, interval, answers=None):
+    """depart is a unix timestamp, interval is the miles between checkpoints, answers is for weather.py."""
     found_routes, engine = find_routes(origin, destination, load_lb)
 
     routes = []
@@ -27,7 +27,7 @@ def plan_trip(origin, destination, depart, load_lb, interval):
         )
 
     # The weather for all routes is requested together, that is much faster.
-    add_weather_and_risk(all_checkpoints, depart, load_lb)
+    add_weather_and_risk(all_checkpoints, depart, load_lb, answers)
 
     for route in routes:
         summary = risk.summarize(route["checkpoints"])
@@ -47,14 +47,14 @@ def plan_trip(origin, destination, depart, load_lb, interval):
     }
 
 
-def add_weather_and_risk(checkpoints, depart, load_lb):
+def add_weather_and_risk(checkpoints, depart, load_lb, answers):
     points = []
     last_eta = depart
     for checkpoint in checkpoints:
         points.append((checkpoint["lat"], checkpoint["lon"]))
         last_eta = max(last_eta, checkpoint["eta"])
 
-    forecasts = weather.get_forecasts(points, depart, last_eta)
+    forecasts = weather.get_forecasts(points, depart, last_eta, answers)
 
     for i in range(len(checkpoints)):
         checkpoint = checkpoints[i]

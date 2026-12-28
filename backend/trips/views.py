@@ -1,4 +1,4 @@
-# The three API endpoints. They check the input, call the right function and return JSON.
+# The two API endpoints. They check the input, call the right function and return JSON.
 
 import json
 import time
@@ -8,43 +8,16 @@ from django.http import JsonResponse
 
 from .geo import distance
 from .heatmap import build_heatmap
-from .http import UpstreamError, fetch_json
+from .http import UpstreamError
 from .planner import plan_trip
+from .weather import WeatherNeeded
 
 MAX_LOAD_LB = 80000
 MAX_DAYS_AHEAD = 10  # forecasts go 16 days ahead, but the drive takes time too
-NORTH_AMERICA = "-168,14,-52,72"
 
 
 class InvalidInput(Exception):
     """The user sent something wrong. The message is shown to them."""
-
-
-def geocode(request):
-    """Search for a place by name, e.g. /api/geocode?q=dallas"""
-    if request.method != "GET":
-        return JsonResponse({"error": "Only GET is allowed here."}, status=405)
-
-    query = request.GET.get("q", "").strip()
-    if len(query) < 2:
-        return JsonResponse({"places": []})
-
-    params = {"q": query[:200], "limit": 6, "lang": "en", "bbox": NORTH_AMERICA}
-    try:
-        data = fetch_json("place search", "https://photon.komoot.io/api/", params=params, cache_seconds=86400)
-    except UpstreamError as error:
-        return JsonResponse({"error": str(error)}, status=502)
-
-    places = []
-    used_labels = []
-    for feature in data["features"]:
-        label = make_label(feature["properties"])
-        if label in used_labels:
-            continue
-        used_labels.append(label)
-        lon, lat = feature["geometry"]["coordinates"]
-        places.append({"label": label, "lat": lat, "lon": lon})
-    return JsonResponse({"places": places})
 
 
 def plan(request):
@@ -65,7 +38,9 @@ def plan(request):
         if interval not in [10, 25, 50]:
             raise InvalidInput("Checkpoint spacing must be 10, 25 or 50 miles.")
 
-        result = plan_trip(origin, destination, depart, load_lb, interval)
+        result = plan_trip(origin, destination, depart, load_lb, interval, read_answers(data))
+    except WeatherNeeded as needed:
+        return JsonResponse({"weather_urls": needed.urls})
     except InvalidInput as error:
         return JsonResponse({"error": str(error)}, status=400)
     except UpstreamError as error:
@@ -83,25 +58,14 @@ def heatmap(request):
         paths = read_paths(data.get("paths"))
         depart = read_depart(data)
         load_lb = read_load(data)
-        result = build_heatmap(paths, depart, load_lb)
+        result = build_heatmap(paths, depart, load_lb, read_answers(data))
+    except WeatherNeeded as needed:
+        return JsonResponse({"weather_urls": needed.urls})
     except InvalidInput as error:
         return JsonResponse({"error": str(error)}, status=400)
     except UpstreamError as error:
         return JsonResponse({"error": str(error)}, status=502)
     return JsonResponse(result)
-
-
-def make_label(info):
-    """Build a name like "Dallas, Texas, US" and leave out empty or repeated parts."""
-    street = info.get("street")
-    if street and info.get("housenumber"):
-        street = info["housenumber"] + " " + street
-
-    parts = []
-    for part in [info.get("name"), street, info.get("city"), info.get("state"), info.get("countrycode")]:
-        if part and part not in parts:
-            parts.append(part)
-    return ", ".join(parts)
 
 
 # ---- Checking the input ----
@@ -173,3 +137,11 @@ def read_depart(data):
     if hours_ahead > MAX_DAYS_AHEAD * 24:
         raise InvalidInput(f"Forecasts only support departures within {MAX_DAYS_AHEAD} days.")
     return timestamp
+
+
+def read_answers(data):
+    """The weather the browser downloaded, or None on the first request."""
+    answers = data.get("weather")
+    if answers is not None and not isinstance(answers, list):
+        raise InvalidInput("The weather must be a list.")
+    return answers

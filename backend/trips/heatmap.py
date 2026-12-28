@@ -12,8 +12,8 @@ MAX_SQUARES = 150  # every square needs a forecast, see MAX_LOCATIONS in weather
 EARTH_AROUND_MILES = 24901
 
 
-def build_heatmap(paths, depart, load_lb):
-    """paths has one list of (lat, lon) points for each route."""
+def build_heatmap(paths, depart, load_lb, answers=None):
+    """paths has one list of (lat, lon) points for each route, answers is for weather.py."""
     points = []
     for path in paths:
         for point in fill_gaps(path):
@@ -35,7 +35,7 @@ def build_heatmap(paths, depart, load_lb):
     centers = []
     for column, row in squares:
         centers.append(to_lat_lon((column + 0.5) * size, (row + 0.5) * size))
-    scores = get_scores(centers, depart, load_lb)
+    scores = get_scores(centers, depart, load_lb, answers)
 
     # One empty square on every side, so the colours can fade out at the edge.
     columns = [column for column, row in squares]
@@ -62,9 +62,9 @@ def build_heatmap(paths, depart, load_lb):
     }
 
 
-def get_scores(centers, depart, load_lb):
+def get_scores(centers, depart, load_lb, answers):
     """One list per square, with a score for each hour after departure."""
-    forecasts = weather.get_forecasts(centers, depart, depart + HOURS * weather.HOUR)
+    forecasts = weather.get_forecasts(centers, depart, depart + HOURS * weather.HOUR, answers)
 
     all_scores = []
     for forecast in forecasts:

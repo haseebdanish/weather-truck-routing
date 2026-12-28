@@ -6,5 +6,3 @@ services:
     envVars:
       - key: ALLOWED_HOSTS
         value: .onrender.com
-      - key: OPEN_METEO_API_KEY # Optional: lifts the free weather rate limit.
-        sync: false

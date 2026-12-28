@@ -142,11 +142,33 @@ class WeatherTests(SimpleTestCase):
         hourly = {"time": [0], "wind_speed_10m": [5], "rain": [1], "showers": [2], "snowfall": [0]}
         self.assertEqual(weather.read_forecast(hourly)["rain"], [3])
 
+    def make_answer(self, wind, times=(0, 3600)):
+        zeros = [0] * len(times)
+        return {"hourly": {"time": list(times), "wind_speed_10m": [wind] * len(times), "rain": zeros, "showers": zeros, "snowfall": zeros}}
+
+    def test_first_request_asks_for_the_weather(self):
+        with self.assertRaises(weather.WeatherNeeded) as caught:
+            weather.get_forecasts([(41, -100), (40, -100), (41, -100)], 0, 0, None)
+        self.assertEqual(len(caught.exception.urls), 1)
+        self.assertIn("latitude=40.0,41.0&longitude=-100.0,-100.0&", caught.exception.urls[0])
+        self.assertIn("start_hour=1970-01-01T00:00&end_hour=1970-01-01T01:00", caught.exception.urls[0])
+
     def test_each_point_gets_its_own_forecast(self):
-        # The fake forecast is just the point, so we can see which one came back.
+        # The points are sorted in the URL, so the answer for 40 comes before the one for 41.
         points = [(41, -100), (40, -100), (41, -100)]
-        with patch.object(weather, "request_forecasts", side_effect=lambda group, start, end: group):
-            self.assertEqual(weather.get_forecasts(points, 0, 0), points)
+        answers = [[self.make_answer(wind=40), self.make_answer(wind=41)]]
+        forecasts = weather.get_forecasts(points, 0, 0, answers)
+        self.assertEqual([forecast["wind"][0] for forecast in forecasts], [41, 40, 41])
+
+    def test_one_place_is_not_in_a_list(self):
+        self.assertEqual(len(weather.get_forecasts([(41, -100)], 0, 0, [self.make_answer(5)])), 1)
+
+    def test_wrong_answers(self):
+        wrong_time = self.make_answer(5, times=(3600, 7200))
+        for answers in [[], [None], ["x"], [{}], [{"hourly": []}], [wrong_time], [self.make_answer("5")], [self.make_answer(5)] * 2]:
+            with self.subTest(answers=answers):
+                with self.assertRaises(UpstreamError):
+                    weather.get_forecasts([(41, -100)], 0, 0, answers)
 
 
 class RoutingTests(SimpleTestCase):
@@ -204,7 +226,7 @@ class PlannerTests(SimpleTestCase):
         windy = make_route(hours=2, lat=40)
         calm = make_route(hours=3, lat=41)
 
-        def fake_forecasts(points, start, end):
+        def fake_forecasts(points, start, end, answers):
             forecasts = []
             for lat, lon in points:
                 wind = 5
@@ -232,7 +254,7 @@ class HeatmapTests(SimpleTestCase):
         # Los Angeles, Denver, Chicago, New York
         path = [(34.0, -118.0), (39.7, -105.0), (41.9, -87.6), (40.7, -74.0)]
 
-        def fake_forecasts(points, start, end):
+        def fake_forecasts(points, start, end, answers):
             return [make_forecast(51, 30) for point in points]
 
         with patch.object(weather, "get_forecasts", side_effect=fake_forecasts):
@@ -284,6 +306,7 @@ class ViewTests(SimpleTestCase):
             {"depart": "2026-01-01T00:00:00"},
             {"depart": yesterday},
             {"depart": "2099-01-01T00:00:00Z"},
+            {"weather": "sunny"},
         ]
         for change in wrong_values:
             with self.subTest(change=change):
@@ -292,10 +315,15 @@ class ViewTests(SimpleTestCase):
     def test_wrong_method(self):
         self.assertEqual(self.client.get("/api/plan").status_code, 405)
         self.assertEqual(self.client.get("/api/heatmap").status_code, 405)
-        self.assertEqual(self.client.post("/api/geocode").status_code, 405)
 
     def test_api_failure(self):
         with patch("trips.views.plan_trip", side_effect=UpstreamError("Try later.")):
             response = self.send()
         self.assertEqual(response.status_code, 502)
         self.assertEqual(response.json(), {"error": "Try later."})
+
+    def test_weather_needed(self):
+        with patch("trips.views.plan_trip", side_effect=weather.WeatherNeeded(["https://example.com"])):
+            response = self.send()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"weather_urls": ["https://example.com"]})

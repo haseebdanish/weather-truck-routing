@@ -38,6 +38,3 @@ CACHES = {
         "OPTIONS": {"MAX_ENTRIES": 500},
     }
 }
-
-# Only needed for the paid Open-Meteo plan.
-OPEN_METEO_API_KEY = os.environ.get("OPEN_METEO_API_KEY", "")
