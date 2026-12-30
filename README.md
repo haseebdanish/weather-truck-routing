@@ -2,6 +2,8 @@
 
 A web app that compares three truck routes and recommends the safest one, based on the weather the truck will meet along the way. The backend is Django, the frontend is React with TypeScript and MapLibre.
 
+**Live app:** https://weather-truck-routing-yuk3.onrender.com (the first load can take a minute)
+
 ## How to run it
 
 You do not need any API keys.
